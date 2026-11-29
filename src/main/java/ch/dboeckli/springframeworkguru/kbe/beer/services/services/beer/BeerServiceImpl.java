@@ -35,7 +35,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -62,11 +61,11 @@ public class BeerServiceImpl implements BeerService {
             // search both
             beerPage = beerRepository.findAllByBeerNameAndBeerStyle(beerName, beerStyle, pageRequest);
         }
-        else if (!StringUtils.isEmpty(beerName) && StringUtils.isEmpty(beerStyle)) {
+        else if (!StringUtils.isEmpty(beerName)) {
             // search beer_service name
             beerPage = beerRepository.findAllByBeerName(beerName, pageRequest);
         }
-        else if (StringUtils.isEmpty(beerName) && !StringUtils.isEmpty(beerStyle)) {
+        else if (!StringUtils.isEmpty(beerStyle)) {
             // search beer_service style
             beerPage = beerRepository.findAllByBeerStyle(beerStyle, pageRequest);
         }
@@ -74,19 +73,15 @@ public class BeerServiceImpl implements BeerService {
             beerPage = beerRepository.findAll(pageRequest);
         }
 
-        if (showInventoryOnHand) {
+        if (Boolean.TRUE.equals(showInventoryOnHand)) {
             beerPagedList = new BeerPagedList(
-                    beerPage.getContent()
-                        .stream()
-                        .map(beerMapper::beerToBeerDtoWithInventory)
-                        .collect(Collectors.toList()),
+                    beerPage.getContent().stream().map(beerMapper::beerToBeerDtoWithInventory).toList(),
                     PageRequest.of(beerPage.getPageable().getPageNumber(), beerPage.getPageable().getPageSize()),
                     beerPage.getTotalElements());
 
         }
         else {
-            beerPagedList = new BeerPagedList(
-                    beerPage.getContent().stream().map(beerMapper::beerToBeerDto).collect(Collectors.toList()),
+            beerPagedList = new BeerPagedList(beerPage.getContent().stream().map(beerMapper::beerToBeerDto).toList(),
                     PageRequest.of(beerPage.getPageable().getPageNumber(), beerPage.getPageable().getPageSize()),
                     beerPage.getTotalElements());
         }
@@ -103,7 +98,7 @@ public class BeerServiceImpl implements BeerService {
 
         if (beerOptional.isPresent()) {
             log.debug("Found BeerId: " + beerId);
-            if (showInventoryOnHand) {
+            if (Boolean.TRUE.equals(showInventoryOnHand)) {
                 return beerMapper.beerToBeerDtoWithInventory(beerOptional.get());
             }
             else {

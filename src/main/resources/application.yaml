@@ -171,6 +171,7 @@ sfg:
   brewery:
     beer-inventory-service-host: http://localhost:8082
     inventory-failover-service-host: http://localhost:8083
+    inventory-path: /api/v1/beer/{beerId}/inventory
     inventory-user: good
     inventory-password: beer
     brewing-job-cron: "*/15 * * * * *"

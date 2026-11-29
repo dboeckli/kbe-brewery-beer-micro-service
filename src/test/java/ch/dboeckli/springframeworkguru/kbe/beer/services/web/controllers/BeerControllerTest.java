@@ -11,7 +11,6 @@ import jakarta.validation.Path;
 import org.junit.jupiter.api.*;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
-import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -24,7 +23,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
@@ -34,6 +32,7 @@ import static org.hamcrest.core.Is.is;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -107,7 +106,6 @@ class BeerControllerTest {
     @Test
     void getBeerById() throws Exception {
         // given
-        DateTimeFormatter dateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ");
         given(beerService.findBeerById(any(UUID.class), anyBoolean())).willReturn(validReturnBeer);
 
         mockMvc.perform(get(API_V1_BEER_BASE + "/" + UUID.randomUUID()).accept(MediaType.APPLICATION_JSON))
@@ -117,6 +115,22 @@ class BeerControllerTest {
             .andExpect(jsonPath("$.createdDate").isNotEmpty())
             .andExpect(openApi().isValid(OAC_SPEC));
 
+    }
+
+    @Test
+    void getBeerByIdWithShowInventoryOnHand() throws Exception {
+        // given
+        given(beerService.findBeerById(any(UUID.class), anyBoolean())).willReturn(validReturnBeer);
+
+        // when / then
+        mockMvc
+            .perform(get(API_V1_BEER_BASE + "/" + UUID.randomUUID()).param("showInventoryOnHand", "true")
+                .accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+            .andExpect(openApi().isValid(OAC_SPEC));
+
+        then(beerService).should().findBeerById(any(UUID.class), eq(true));
     }
 
     @Nested
@@ -158,8 +172,8 @@ class BeerControllerTest {
                 .andExpect(openApi().isValid(OAC_SPEC));
 
             then(beerService).should().listBeers(isNull(), isNull(), any(PageRequest.class), anyBoolean());
-            assertThat(0).isEqualTo(pageRequestCaptor.getValue().getPageNumber());
-            assertThat(25).isEqualTo(pageRequestCaptor.getValue().getPageSize());
+            assertThat(pageRequestCaptor.getValue().getPageNumber()).isZero();
+            assertThat(pageRequestCaptor.getValue().getPageSize()).isEqualTo(25);
         }
 
         @Test
@@ -171,21 +185,46 @@ class BeerControllerTest {
                 .andExpect(openApi().isValid(OAC_SPEC));
 
             then(beerService).should().listBeers(isNull(), isNull(), any(PageRequest.class), anyBoolean());
-            assertThat(0).isEqualTo(pageRequestCaptor.getValue().getPageNumber());
-            assertThat(200).isEqualTo(pageRequestCaptor.getValue().getPageSize());
+            assertThat(pageRequestCaptor.getValue().getPageNumber()).isZero();
+            assertThat(pageRequestCaptor.getValue().getPageSize()).isEqualTo(200);
         }
 
         @Test
         void testPageParam() throws Exception {
-            mockMvc.perform(get(API_V1_BEER_BASE).accept(MediaType.APPLICATION_JSON).param("pageSize", "200"))
+            mockMvc
+                .perform(get(API_V1_BEER_BASE).accept(MediaType.APPLICATION_JSON)
+                    .param("pageNumber", "2")
+                    .param("pageSize", "10"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.content", hasSize(2)))
                 .andExpect(openApi().isValid(OAC_SPEC));
 
             then(beerService).should().listBeers(isNull(), isNull(), any(PageRequest.class), anyBoolean());
-            assertThat(0).isEqualTo(pageRequestCaptor.getValue().getPageNumber());
-            assertThat(200).isEqualTo(pageRequestCaptor.getValue().getPageSize());
+            assertThat(pageRequestCaptor.getValue().getPageNumber()).isEqualTo(2);
+            assertThat(pageRequestCaptor.getValue().getPageSize()).isEqualTo(10);
+        }
+
+        @Test
+        void testPageNumberNegativeFallsBackToDefault() throws Exception {
+            mockMvc.perform(get(API_V1_BEER_BASE).accept(MediaType.APPLICATION_JSON).param("pageNumber", "-1"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(openApi().isValid(OAC_SPEC));
+
+            then(beerService).should().listBeers(isNull(), isNull(), any(PageRequest.class), anyBoolean());
+            assertThat(pageRequestCaptor.getValue().getPageNumber()).isZero();
+        }
+
+        @Test
+        void testPageSizeZeroFallsBackToDefault() throws Exception {
+            mockMvc.perform(get(API_V1_BEER_BASE).accept(MediaType.APPLICATION_JSON).param("pageSize", "0"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(openApi().isValid(OAC_SPEC));
+
+            then(beerService).should().listBeers(isNull(), isNull(), any(PageRequest.class), anyBoolean());
+            assertThat(pageRequestCaptor.getValue().getPageSize()).isEqualTo(25);
         }
 
         @Test
@@ -197,9 +236,9 @@ class BeerControllerTest {
                 .andExpect(openApi().isValid(OAC_SPEC));
 
             then(beerService).should().listBeers(anyString(), isNull(), any(PageRequest.class), anyBoolean());
-            assertThat(0).isEqualTo(pageRequestCaptor.getValue().getPageNumber());
-            assertThat(25).isEqualTo(pageRequestCaptor.getValue().getPageSize());
-            assertThat(GALAXY_CAT).isEqualToIgnoringCase(beerNameCaptor.getValue());
+            assertThat(pageRequestCaptor.getValue().getPageNumber()).isZero();
+            assertThat(pageRequestCaptor.getValue().getPageSize()).isEqualTo(25);
+            assertThat(beerNameCaptor.getValue()).isEqualToIgnoringCase(GALAXY_CAT);
         }
 
         @Test
@@ -212,9 +251,9 @@ class BeerControllerTest {
 
             then(beerService).should()
                 .listBeers(isNull(), any(BeerStyleEnum.class), any(PageRequest.class), anyBoolean());
-            assertThat(0).isEqualTo(pageRequestCaptor.getValue().getPageNumber());
-            assertThat(25).isEqualTo(pageRequestCaptor.getValue().getPageSize());
-            assertThat(BeerStyleEnum.IPA).isEqualTo(beerStyleEnumCaptor.getValue());
+            assertThat(pageRequestCaptor.getValue().getPageNumber()).isZero();
+            assertThat(pageRequestCaptor.getValue().getPageSize()).isEqualTo(25);
+            assertThat(beerStyleEnumCaptor.getValue()).isEqualTo(BeerStyleEnum.IPA);
         }
 
     }
@@ -318,8 +357,8 @@ class BeerControllerTest {
     @Test
     void badRequestHandler_returnsConstraintViolations() throws Exception {
         // given: ConstraintViolationException simulieren
-        ConstraintViolation<?> violation = Mockito.mock(ConstraintViolation.class);
-        Path path = Mockito.mock(Path.class);
+        ConstraintViolation<?> violation = mock(ConstraintViolation.class);
+        Path path = mock(Path.class);
 
         given(path.toString()).willReturn("beerName");
         given(violation.getPropertyPath()).willReturn(path);

@@ -23,6 +23,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -61,14 +62,28 @@ class BeerServiceImplTest {
         assertThat(beerDto).isNotNull();
     }
 
+    @DisplayName("Find By UUID With Inventory On Hand")
+    @Test
+    void findBeerByIdWithInventoryOnHand() {
+        // given
+        given(beerRepository.findById(any(UUID.class))).willReturn(Optional.of(Beer.builder().build()));
+
+        // when
+        BeerDto beerDto = beerService.findBeerById(UUID.randomUUID(), true);
+
+        // then
+        assertThat(beerDto).isNotNull();
+    }
+
     @DisplayName("Find By UUID Not Found")
     @Test
     void findBeerByIdNotFound() {
         // given
         given(beerRepository.findById(any(UUID.class))).willReturn(Optional.empty());
+        UUID beerId = UUID.randomUUID();
 
         // when/then
-        assertThrows(RuntimeException.class, () -> beerService.findBeerById(UUID.randomUUID(), false));
+        assertThrows(ResponseStatusException.class, () -> beerService.findBeerById(beerId, false));
     }
 
     @Test
@@ -95,6 +110,17 @@ class BeerServiceImplTest {
         beerService.updateBeer(updated.getId(), beerDto);
 
         then(beerRepository).should().save(any());
+    }
+
+    @Test
+    void testUpdateBeerNotFound() {
+        // given
+        BeerDto beerDto = BeerDto.builder().build();
+        given(beerRepository.findById(any())).willReturn(Optional.empty());
+        UUID beerId = UUID.randomUUID();
+
+        // when / then
+        assertThrows(ResponseStatusException.class, () -> beerService.updateBeer(beerId, beerDto));
     }
 
     @Configuration
@@ -128,17 +154,14 @@ class BeerServiceImplTest {
     @Nested
     class TestListOptions {
 
-        private List<Beer> beerList;
-
         private PageImpl<Beer> beerPage;
 
         @BeforeEach
         void setUp() {
-            beerList = new ArrayList<>();
-            List<Beer> beerList = new ArrayList<>();
-            beerList.add(Beer.builder().id(UUID.randomUUID()).build());
-            beerList.add(Beer.builder().id(UUID.randomUUID()).build());
-            beerPage = new PageImpl<>(beerList, PageRequest.of(1, 25), 2);
+            List<Beer> beers = new ArrayList<>();
+            beers.add(Beer.builder().id(UUID.randomUUID()).build());
+            beers.add(Beer.builder().id(UUID.randomUUID()).build());
+            beerPage = new PageImpl<>(beers, PageRequest.of(1, 25), 2);
 
             given(beerInventoryService.getOnhandInventory(any())).willReturn(1);
         }
@@ -156,7 +179,7 @@ class BeerServiceImplTest {
                     PageRequest.of(1, 25), false);
 
             // then
-            assertThat(2).isEqualTo(beerPagedList.getContent().size());
+            assertThat(beerPagedList.getContent()).hasSize(2);
         }
 
         @DisplayName("Test Find By Name Only")
@@ -170,7 +193,7 @@ class BeerServiceImplTest {
                     false);
 
             // then
-            assertThat(2).isEqualTo(beerPagedList.getContent().size());
+            assertThat(beerPagedList.getContent()).hasSize(2);
         }
 
         @DisplayName("Test Find By Style Only")
@@ -184,7 +207,7 @@ class BeerServiceImplTest {
             BeerPagedList beerPagedList = beerService.listBeers(null, BeerStyleEnum.IPA, PageRequest.of(1, 25), false);
 
             // then
-            assertThat(2).isEqualTo(beerPagedList.getContent().size());
+            assertThat(beerPagedList.getContent()).hasSize(2);
         }
 
         @DisplayName("Test Find All")
@@ -197,7 +220,7 @@ class BeerServiceImplTest {
             BeerPagedList beerPagedList = beerService.listBeers(null, null, PageRequest.of(1, 25), false);
 
             // then
-            assertThat(2).isEqualTo(beerPagedList.getContent().size());
+            assertThat(beerPagedList.getContent()).hasSize(2);
         }
 
     }
