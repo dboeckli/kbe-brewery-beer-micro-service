@@ -86,7 +86,7 @@ class BeerOrderValidationListenerIT {
                 return false;
             });
         }
-        catch (Exception e) {
+        catch (Exception _) {
             return null;
         }
 
