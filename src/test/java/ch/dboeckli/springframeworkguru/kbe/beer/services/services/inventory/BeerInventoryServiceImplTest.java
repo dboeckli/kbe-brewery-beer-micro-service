@@ -50,6 +50,22 @@ class BeerInventoryServiceImplTest {
     }
 
     @Test
+    void getOnhandInventory_BothServicesFail_ReturnsZero() {
+        UUID beerId = UUID.randomUUID();
+
+        // 1. Haupt-Service schlaegt fehl
+        server.expect(requestTo("http://localhost:8082/api/v1/beer/" + beerId + "/inventory"))
+            .andRespond(withServerError());
+
+        // 2. Failover-Service schlaegt ebenfalls fehl
+        server.expect(requestTo("http://localhost:8083/inventory-failover")).andRespond(withServerError());
+
+        Integer onHand = beerInventoryService.getOnhandInventory(beerId);
+
+        assertEquals(0, onHand);
+    }
+
+    @Test
     void getOnhandInventory_Success_NoFailover() {
         UUID beerId = UUID.randomUUID();
         String primaryResponse = "[{\"id\":\"" + UUID.randomUUID() + "\", \"quantityOnHand\": 50}]";

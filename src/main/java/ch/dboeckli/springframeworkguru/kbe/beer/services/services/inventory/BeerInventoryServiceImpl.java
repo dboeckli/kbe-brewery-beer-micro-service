@@ -14,17 +14,18 @@ import java.util.UUID;
 @Service
 public class BeerInventoryServiceImpl implements BeerInventoryService {
 
-    public static final String INVENTORY_PATH = "/api/v1/beer/{beerId}/inventory";
-
     private final RestClient restClient;
 
     private final RestClient failoverRestClient;
+
+    private final String inventoryPath;
 
     public BeerInventoryServiceImpl(RestClient.Builder builder,
             @Value("${sfg.brewery.inventory-user}") String inventoryUser,
             @Value("${sfg.brewery.inventory-password}") String inventoryPassword,
             @Value("${sfg.brewery.beer-inventory-service-host}") String beerInventoryServiceHost,
-            @Value("${sfg.brewery.inventory-failover-service-host}") String failoverServiceHost) {
+            @Value("${sfg.brewery.inventory-failover-service-host}") String failoverServiceHost,
+            @Value("${sfg.brewery.inventory-path}") String inventoryPath) {
 
         // RestClient konfigurieren mit Basic Auth
         this.restClient = builder.baseUrl(beerInventoryServiceHost)
@@ -34,6 +35,8 @@ public class BeerInventoryServiceImpl implements BeerInventoryService {
         this.failoverRestClient = builder.baseUrl(failoverServiceHost)
             .defaultHeaders(headers -> headers.setBasicAuth(inventoryUser, inventoryPassword))
             .build();
+
+        this.inventoryPath = inventoryPath;
     }
 
     @Override
@@ -42,8 +45,8 @@ public class BeerInventoryServiceImpl implements BeerInventoryService {
 
         try {
             List<BeerInventoryDto> inventoryList = restClient.get()
-                .uri(INVENTORY_PATH, beerId) // URI Template Variablen werden automatisch
-                                             // ersetzt
+                .uri(inventoryPath, beerId) // URI Template Variablen werden automatisch
+                                            // ersetzt
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {
                 });

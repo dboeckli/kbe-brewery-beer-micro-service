@@ -120,7 +120,7 @@ public class BrewBeerListenerIT {
                 return false; // Weiter suchen
             });
         }
-        catch (Exception e) {
+        catch (Exception _) {
             // Awaitility wirft eine Exception bei Timeout -> wir geben null zurück oder
             // lassen den Test hier failen
             return null;

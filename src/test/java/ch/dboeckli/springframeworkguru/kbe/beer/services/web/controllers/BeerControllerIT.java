@@ -3,16 +3,13 @@ package ch.dboeckli.springframeworkguru.kbe.beer.services.web.controllers;
 import ch.guru.springframework.kbe.lib.dto.BeerDto;
 import ch.guru.springframework.kbe.lib.dto.BeerPagedList;
 import ch.guru.springframework.kbe.lib.dto.BeerStyleEnum;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.*;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 import java.net.URI;
 import java.util.UUID;
@@ -20,7 +17,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureTestRestTemplate
 public class BeerControllerIT {
 
     private static final String API_V1_BEER_BASE = "/api/v1/beer";
@@ -28,61 +24,51 @@ public class BeerControllerIT {
     @LocalServerPort
     private Integer port;
 
-    @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient restTestClient;
 
-    @Test
-    void testGetBeers() {
-        ResponseEntity<BeerPagedList> response = restTemplate.exchange(API_V1_BEER_BASE, HttpMethod.GET, null,
-                new ParameterizedTypeReference<>() {
-                });
-        BeerPagedList pagedList = response.getBody();
-
-        assertThat(pagedList).isNotNull();
-        assertThat(pagedList.getContent()).hasSize(9);
-
-        pagedList.getContent().forEach(beerDto -> {
-            BeerDto fetchedBeerDto = restTemplate.getForObject(API_V1_BEER_BASE + "/" + beerDto.getId().toString(),
-                    BeerDto.class);
-            assert fetchedBeerDto != null;
-            assertThat(beerDto.getId()).isEqualByComparingTo(fetchedBeerDto.getId());
-        });
+    @BeforeEach
+    void setUp() {
+        restTestClient = RestTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
     }
 
     @Test
-    void testGetBeersRestClient() {
-        RestClient restClient = RestClient.create("http://localhost:" + port);
-
-        BeerPagedList pagedList = restClient.get()
+    void testGetBeers() {
+        BeerPagedList pagedList = restTestClient.get()
             .uri(API_V1_BEER_BASE)
-            .retrieve()
-            .body(new ParameterizedTypeReference<>() {
-            });
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(BeerPagedList.class)
+            .returnResult()
+            .getResponseBody();
 
         assertThat(pagedList).isNotNull();
         assertThat(pagedList.getContent()).hasSize(9);
 
         pagedList.getContent().forEach(beerDto -> {
-            BeerDto fetchedBeerDto = restClient.get()
+            BeerDto fetchedBeerDto = restTestClient.get()
                 .uri(API_V1_BEER_BASE + "/" + beerDto.getId().toString())
-                .retrieve()
-                .body(BeerDto.class);
-            assert fetchedBeerDto != null;
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(BeerDto.class)
+                .returnResult()
+                .getResponseBody();
+            assertThat(fetchedBeerDto).isNotNull();
             assertThat(beerDto.getId()).isEqualByComparingTo(fetchedBeerDto.getId());
         });
     }
 
     @Test
     void testListBeersWithInventoryOnHand() {
-        String uri = UriComponentsBuilder.fromPath(API_V1_BEER_BASE)
-            .queryParam("showInventoryOnHand", "true")
-            .toUriString();
-
-        ResponseEntity<BeerPagedList> response = restTemplate.exchange(uri, HttpMethod.GET, null,
-                new ParameterizedTypeReference<>() {
-                });
-
-        BeerPagedList pagedList = response.getBody();
+        BeerPagedList pagedList = restTestClient.get()
+            .uri(uriBuilder -> uriBuilder.path(API_V1_BEER_BASE).queryParam("showInventoryOnHand", "true").build())
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(BeerPagedList.class)
+            .returnResult()
+            .getResponseBody();
 
         assertThat(pagedList).isNotNull();
         assertThat(pagedList.getContent()).isNotEmpty();
@@ -91,15 +77,26 @@ public class BeerControllerIT {
 
     @Test
     void testGetBeerByUpc() {
-        ResponseEntity<BeerPagedList> response = restTemplate.exchange(API_V1_BEER_BASE, HttpMethod.GET, null,
-                new ParameterizedTypeReference<>() {
-                });
-        BeerPagedList pagedList = response.getBody();
+        BeerPagedList pagedList = restTestClient.get()
+            .uri(API_V1_BEER_BASE)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(BeerPagedList.class)
+            .returnResult()
+            .getResponseBody();
 
         assertThat(pagedList).isNotNull();
         BeerDto anyBeer = pagedList.getContent().getFirst();
 
-        BeerDto fetchedBeer = restTemplate.getForObject("/api/v1/beerUpc/" + anyBeer.getUpc(), BeerDto.class);
+        BeerDto fetchedBeer = restTestClient.get()
+            .uri("/api/v1/beerUpc/" + anyBeer.getUpc())
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(BeerDto.class)
+            .returnResult()
+            .getResponseBody();
 
         assertThat(fetchedBeer).isNotNull();
         assertThat(fetchedBeer.getUpc()).isEqualTo(anyBeer.getUpc());
@@ -116,14 +113,20 @@ public class BeerControllerIT {
             .upc("IT-UPC-0001")
             .build();
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
+        URI location = restTestClient.post()
+            .uri(API_V1_BEER_BASE)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(newBeer)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .expectHeader()
+            .exists(HttpHeaders.LOCATION)
+            .returnResult()
+            .getResponseHeaders()
+            .getLocation();
 
-        ResponseEntity<Void> response = restTemplate.postForEntity(API_V1_BEER_BASE, new HttpEntity<>(newBeer, headers),
-                Void.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(response.getHeaders().getLocation()).isNotNull();
+        assertThat(location).isNotNull();
     }
 
     @Test
@@ -138,28 +141,22 @@ public class BeerControllerIT {
             .upc("IT-UPC-0002")
             .build();
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-
-        ResponseEntity<Void> response = restTemplate.exchange(API_V1_BEER_BASE + "/" + beerId, HttpMethod.PUT,
-                new HttpEntity<>(updateDto, headers), Void.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        restTestClient.put()
+            .uri(API_V1_BEER_BASE + "/" + beerId)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(updateDto)
+            .exchange()
+            .expectStatus()
+            .isNoContent();
     }
 
     @Test
     void testDeleteBeer() {
         UUID beerId = createBeerAndGetId("IT Delete Beer", "IT-UPC-0003");
 
-        ResponseEntity<Void> deleteResponse = restTemplate.exchange(API_V1_BEER_BASE + "/" + beerId, HttpMethod.DELETE,
-                null, Void.class);
+        restTestClient.delete().uri(API_V1_BEER_BASE + "/" + beerId).exchange().expectStatus().isNoContent();
 
-        assertThat(deleteResponse.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
-
-        ResponseEntity<BeerDto> getAfterDelete = restTemplate.getForEntity(API_V1_BEER_BASE + "/" + beerId,
-                BeerDto.class);
-
-        assertThat(getAfterDelete.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        restTestClient.get().uri(API_V1_BEER_BASE + "/" + beerId).exchange().expectStatus().isNotFound();
     }
 
     @Test
@@ -171,13 +168,13 @@ public class BeerControllerIT {
             .upc(null)
             .build();
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-
-        ResponseEntity<Void> response = restTemplate.postForEntity(API_V1_BEER_BASE,
-                new HttpEntity<>(invalidBeer, headers), Void.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        restTestClient.post()
+            .uri(API_V1_BEER_BASE)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(invalidBeer)
+            .exchange()
+            .expectStatus()
+            .isBadRequest();
     }
 
     private UUID createBeerAndGetId(String beerName, String upc) {
@@ -189,15 +186,17 @@ public class BeerControllerIT {
             .upc(upc)
             .build();
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
+        URI location = restTestClient.post()
+            .uri(API_V1_BEER_BASE)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(newBeer)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult()
+            .getResponseHeaders()
+            .getLocation();
 
-        ResponseEntity<Void> response = restTemplate.postForEntity(API_V1_BEER_BASE, new HttpEntity<>(newBeer, headers),
-                Void.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-
-        URI location = response.getHeaders().getLocation();
         assertThat(location).isNotNull();
 
         String path = location.getPath();
